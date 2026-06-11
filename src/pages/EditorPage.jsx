@@ -60,6 +60,7 @@ const hydrateFilesFromLocalStorage = (roomId, sourceFiles) =>
 const RemoteScreenShareViewer = ({ children }) => {
   const { useParticipants } = useCallStateHooks();
   const participants = useParticipants();
+  const [showEditor, setShowEditor] = useState(false);
 
   const remoteSharer = participants.find(
     (p) =>
@@ -67,11 +68,34 @@ const RemoteScreenShareViewer = ({ children }) => {
       p.publishedTracks.includes(SfuModels.TrackType.SCREEN_SHARE),
   );
 
+  useEffect(() => {
+    if (!remoteSharer) {
+      setShowEditor(false);
+    }
+  }, [remoteSharer]);
+
   if (remoteSharer) {
+    if (showEditor) {
+      return (
+        <div className="remoteShareEditorMode">
+          {children}
+          <div className="remoteShareDock">
+            <span>{remoteSharer.name || "Remote User"} is sharing</span>
+            <button type="button" onClick={() => setShowEditor(false)}>
+              View Screen
+            </button>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div className="remoteScreenShareOverlay">
-        <div className="remoteShareBadge">
-          Viewing {remoteSharer.name || "Remote User"}'s Screen
+        <div className="remoteShareToolbar">
+          <span>Viewing {remoteSharer.name || "Remote User"}'s Screen</span>
+          <button type="button" onClick={() => setShowEditor(true)}>
+            Show Editor
+          </button>
         </div>
         <ParticipantView
           participant={remoteSharer}
@@ -443,66 +467,66 @@ const EditorPageContent = ({ roomId, locationState }) => {
         {/* CENTER WORKSPACE SYSTEM AREA */}
         <div className="mainContent">
           <div className="leftPanelContainer">
-            <div className="upperWorkspace">
-              <FilePanel
-                files={files}
-                activeFileId={activeFileId}
-                onFileSelect={(fileId) => {
-                  if (fileId === activeFileId) return;
+            <RemoteScreenShareViewer>
+              <div className="upperWorkspace">
+                <FilePanel
+                  files={files}
+                  activeFileId={activeFileId}
+                  onFileSelect={(fileId) => {
+                    if (fileId === activeFileId) return;
 
-                  const currentMemoryCode = codeRef.current || "";
-                  setFiles((prev) =>
-                    prev.map((f) =>
-                      f.id === activeFileId
-                        ? { ...f, content: currentMemoryCode }
-                        : f,
-                    ),
-                  );
-
-                  const incomingFile = files.find((f) => f.id === fileId);
-                  codeRef.current = incomingFile?.content || "";
-
-                  setActiveFileId(fileId);
-                  socketRef.current.emit("file_switch", { roomId, fileId });
-                }}
-                onFileCreate={(name) => {
-                  const currentMemoryCode = codeRef.current || "";
-                  const newFile = {
-                    id: Date.now().toString(),
-                    name,
-                    content: "",
-                  };
-
-                  setFiles((prev) => {
-                    const updated = prev.map((f) =>
-                      f.id === activeFileId
-                        ? { ...f, content: currentMemoryCode }
-                        : f,
+                    const currentMemoryCode = codeRef.current || "";
+                    setFiles((prev) =>
+                      prev.map((f) =>
+                        f.id === activeFileId
+                          ? { ...f, content: currentMemoryCode }
+                          : f,
+                      ),
                     );
-                    return [...updated, newFile];
-                  });
 
-                  codeRef.current = ""; // Nayi file ekdum blank
-                  setActiveFileId(newFile.id);
+                    const incomingFile = files.find((f) => f.id === fileId);
+                    codeRef.current = incomingFile?.content || "";
 
-                  socketRef.current.emit("file_create", {
-                    roomId,
-                    file: newFile,
-                  });
-                  socketRef.current.emit("file_switch", {
-                    roomId,
-                    fileId: newFile.id,
-                  });
-                }}
-                onFileDelete={(fileId) => {
-                  if (files.length === 1) return;
-                  setFiles((prev) => prev.filter((f) => f.id !== fileId));
-                  socketRef.current.emit("file_delete", { roomId, fileId });
-                }}
-              />
+                    setActiveFileId(fileId);
+                    socketRef.current.emit("file_switch", { roomId, fileId });
+                  }}
+                  onFileCreate={(name) => {
+                    const currentMemoryCode = codeRef.current || "";
+                    const newFile = {
+                      id: Date.now().toString(),
+                      name,
+                      content: "",
+                    };
 
-              <div className="editorWorkspace">
-                <RemoteScreenShareViewer>
+                    setFiles((prev) => {
+                      const updated = prev.map((f) =>
+                        f.id === activeFileId
+                          ? { ...f, content: currentMemoryCode }
+                          : f,
+                      );
+                      return [...updated, newFile];
+                    });
+
+                    codeRef.current = ""; // Nayi file ekdum blank
+                    setActiveFileId(newFile.id);
+
+                    socketRef.current.emit("file_create", {
+                      roomId,
+                      file: newFile,
+                    });
+                    socketRef.current.emit("file_switch", {
+                      roomId,
+                      fileId: newFile.id,
+                    });
+                  }}
+                  onFileDelete={(fileId) => {
+                    if (files.length === 1) return;
+                    setFiles((prev) => prev.filter((f) => f.id !== fileId));
+                    socketRef.current.emit("file_delete", { roomId, fileId });
+                  }}
+                />
+
+                <div className="editorWorkspace">
                   <div
                     className="editorArea"
                     style={{
@@ -534,17 +558,17 @@ const EditorPageContent = ({ roomId, locationState }) => {
                   >
                     <Whiteboard socketRef={socketRef} roomId={roomId} />
                   </div>
-                </RemoteScreenShareViewer>
+                </div>
               </div>
-            </div>
 
-            <div className="outputSectionWrapper">
-              <Output
-                getCode={() => codeRef.current}
-                languageId={getCurrentLanguageId}
-                onSave={handleSaveRoom}
-              />
-            </div>
+              <div className="outputSectionWrapper">
+                <Output
+                  getCode={() => codeRef.current}
+                  languageId={getCurrentLanguageId}
+                  onSave={handleSaveRoom}
+                />
+              </div>
+            </RemoteScreenShareViewer>
           </div>
 
           <div className="rightPanel">
